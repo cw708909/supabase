@@ -1,33 +1,67 @@
 import { useEffect, useState } from 'react'
 import Header from '../components/Header.jsx'
 import TodoItem from '../components/TodoItem.jsx'
+import { useUser } from '../lib/auth.jsx'
 import { listTodos, addTodo, updateTodo, deleteTodo } from '../lib/todos.js'
 
 export default function TodosPage() {
+  const user = useUser()
   const [todos, setTodos] = useState([])
   const [newTitle, setNewTitle] = useState('')
+  const [error, setError] = useState('')
 
+  // Reload whenever the signed-in person changes, so nobody sees someone
+  // else's list.
   useEffect(() => {
-    listTodos().then(setTodos)
-  }, [])
+    if (!user) {
+      setTodos([])
+      return
+    }
+    let active = true
+    listTodos()
+      .then((rows) => {
+        if (active) setTodos(rows)
+      })
+      .catch(() => {
+        if (active) setError('We could not load your todos. Please refresh the page.')
+      })
+    return () => {
+      active = false
+    }
+  }, [user])
 
   async function handleAdd(e) {
     e.preventDefault()
     const title = newTitle.trim()
     if (!title) return
-    const todo = await addTodo(title)
-    setTodos([...todos, todo])
-    setNewTitle('')
+    setError('')
+    try {
+      const todo = await addTodo(title)
+      setTodos([...todos, todo])
+      setNewTitle('')
+    } catch {
+      setError('We could not save that todo. Please try again.')
+    }
   }
 
   async function handleToggle(todo) {
-    await updateTodo(todo.id, { done: !todo.done })
-    setTodos(todos.map((t) => (t.id === todo.id ? { ...t, done: !t.done } : t)))
+    setError('')
+    try {
+      await updateTodo(todo.id, { done: !todo.done })
+      setTodos(todos.map((t) => (t.id === todo.id ? { ...t, done: !t.done } : t)))
+    } catch {
+      setError('We could not update that todo. Please try again.')
+    }
   }
 
   async function handleDelete(todo) {
-    await deleteTodo(todo.id)
-    setTodos(todos.filter((t) => t.id !== todo.id))
+    setError('')
+    try {
+      await deleteTodo(todo.id)
+      setTodos(todos.filter((t) => t.id !== todo.id))
+    } catch {
+      setError('We could not delete that todo. Please try again.')
+    }
   }
 
   const left = todos.filter((t) => !t.done).length
@@ -50,6 +84,12 @@ export default function TodosPage() {
             Add
           </button>
         </form>
+
+        {error && (
+          <p className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
+            {error}
+          </p>
+        )}
 
         {todos.length === 0 ? (
           <p className="rounded-lg bg-white px-4 py-8 text-center text-slate-500">
